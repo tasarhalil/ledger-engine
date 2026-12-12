@@ -1,0 +1,15 @@
+EventStore <|-- InMemoryEventStore
+InMemoryEventStore <|-- JsonFileEventStore
+EventStore o-- "*" EventSubscriber : _subscribers
+EventStore ..> StoredEvent : <<create>>
+EventSubscriber <|.. Projection
+Projection <|-- BalanceProjection
+Projection <|-- StatementProjection
+Projection <|-- TrialBalanceProjection
+LedgerQueryService --> EventStore
+LedgerQueryService --> BalanceProjection
+LedgerQueryService --> StatementProjection
+LedgerQueryService --> TrialBalanceProjection
+Reconciler --> EventStore
+Reconciler --> BalanceProjection
+Reconciler ..> ReconciliationReport : <<create>>

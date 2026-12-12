@@ -1,0 +1,86 @@
+package "ledger.write" {
+  class Ledger <<Aggregate · Originator · Receiver>> {
+    -_accounts: dict[str, Account]
+    -_positions: dict[str, int]
+    -_pending: list[DomainEvent]
+    +version: int
+    +{static} from_history(events): Ledger
+    +open_account(account: Account): Account
+    +post(tx: Transaction): Transaction
+    +reverse(transaction_id, idempotency_key): Transaction
+    +transactions_for_key(key: str): list[str]
+    +create_memento(): LedgerMemento
+    +restore(memento: LedgerMemento)
+    +pull_pending_events(): list[DomainEvent]
+    -_validate(tx: Transaction)
+  }
+  class LedgerMemento <<Memento>> {
+    -_state: dict
+    +version: int
+  }
+  class CommandBus <<Invoker · Caretaker>> {
+    -_history: list[UndoableCommand]
+    +execute(command: Command): CommandResult
+    +undo_last(): CommandResult
+    -_run_atomically(command, action): CommandResult
+  }
+  abstract class Command <<Command>> {
+    +idempotency_key: str | None
+    +status: CommandStatus
+    +{abstract} execute(ledger: Ledger): CommandResult
+  }
+  abstract class UndoableCommand {
+    +{abstract} undo(ledger: Ledger): CommandResult
+  }
+  abstract class _PostingCommand {
+    -_executed: list[str]
+    +undo(ledger: Ledger): CommandResult
+  }
+  class DepositCommand {
+    +execute(ledger): CommandResult
+  }
+  class WithdrawCommand {
+    +execute(ledger): CommandResult
+  }
+  class TransferCommand {
+    +source_id: str
+    +target_id: str
+    +amount: Money
+    +fee_policy: FeePolicy
+    +execute(ledger): CommandResult
+  }
+  class BatchTransferCommand {
+    +transfers: list[TransferCommand]
+    +execute(ledger): CommandResult
+    +undo(ledger): CommandResult
+  }
+  class OpenAccountCommand {
+    +execute(ledger): CommandResult
+  }
+  class ReverseTransactionCommand {
+    +transaction_id: str
+    +execute(ledger): CommandResult
+  }
+  enum CommandStatus {
+    PENDING
+    EXECUTED
+    REJECTED
+    ROLLED_BACK
+    UNDONE
+  }
+  class CommandResult {
+    +transaction_ids: tuple[str, ...]
+    +duplicate: bool
+    +account_id: str | None
+  }
+  class CommandFactory <<Factory>> {
+    +register(kind: str, creator)
+    +create(kind: str, payload: dict): Command
+  }
+  abstract class FeePolicy <<Strategy>> {
+    +{abstract} calculate(amount: Money): Money
+  }
+  class NoFeePolicy
+  class FlatFeePolicy
+  class PercentageFeePolicy
+}

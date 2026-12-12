@@ -1,0 +1,18 @@
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam ArrowColor #34495E
+skinparam ActorBorderColor #2C3E50
+skinparam UsecaseBorderColor #2C3E50
+skinparam UsecaseBackgroundColor #EAF2F8
+skinparam ActivityBackgroundColor #EAF2F8
+skinparam ActivityBorderColor #2C3E50
+skinparam StateBackgroundColor #EAF2F8
+skinparam StateBorderColor #2C3E50
+skinparam ComponentBackgroundColor #EAF2F8
+skinparam ComponentBorderColor #2C3E50
+skinparam PackageBorderColor #7F8C8D
+skinparam NoteBackgroundColor #FEF9E7
+skinparam NoteBorderColor #B7950B
+skinparam dpi 150

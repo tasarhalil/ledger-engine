@@ -1,0 +1,44 @@
+@startuml activity_reconciliation
+!include _style.iuml
+title İşlem Mutabakatı (Reconciliation) – Aktivite Diyagramı\nLedgerEngine.reconcile() → Reconciler.reconcile()
+
+|Operasyon / İstemci|
+start
+:GET /ledger/reconcile;
+|LedgerEngine|
+:reconcile() çağrısını\nReconciler'a devret;
+|Reconciler|
+:debits = credits = 0\nreplayed = {} ;
+:EventStore.events() ile olayları\nsırayla oku (replay);
+while (Okunacak olay var mı?) is (evet)
+  if (Olay tipi?) then (AccountOpened)
+    :replayed[hesap] = 0;
+  else (TransactionPosted /\nTransactionReversed)
+    :Her LedgerEntry için\nreplayed[hesap] += balance_effect(entry);
+    if (entry.side?) then (DEBIT)
+      :debits += tutar;
+    else (CREDIT)
+      :credits += tutar;
+    endif
+  endif
+endwhile (hayır)
+:balanced = (debits == credits);
+:Her hesap için replay bakiyesini\nBalanceProjection.balance() ile karşılaştır;
+if (Uyuşmayan hesap var mı?) then (evet)
+  #FADBD8:mismatched_accounts listesini oluştur;
+  |LedgerEngine|
+  :rebuild_projections()\nprojeksiyonları reset() edip\ntüm olayları yeniden oynat;
+  |Reconciler|
+  :projections_rebuilt = True;
+else (hayır)
+  :mismatched_accounts = ();
+endif
+:ReconciliationReport(balanced, total_debits,\ntotal_credits, mismatched_accounts,\nprojections_rebuilt) oluştur;
+|Operasyon / İstemci|
+if (report.ok?) then (evet)
+  :Defter mutabık:\nΣ borç == Σ alacak;
+else (hayır)
+  #FADBD8:Tutarsızlık raporunu incele;
+endif
+stop
+@enduml

@@ -1,0 +1,80 @@
+@startuml sequence_transfer
+!include _style.iuml
+skinparam SequenceLifeLineBorderColor #7F8C8D
+skinparam ParticipantBackgroundColor #EAF2F8
+skinparam ParticipantBorderColor #2C3E50
+skinparam SequenceGroupBodyBackGroundColor #FFFFFF
+autonumber
+title Para Transferi ve Çift Taraflı Bakiye Doğrulama – Sequence Diyagramı
+
+actor "İstemci" as C
+participant "api/app.py\n(FastAPI)" as API
+participant ":LedgerEngine" as E <<Facade>>
+participant ":CommandBus" as B <<Invoker · Caretaker>>
+participant "cmd:\nTransferCommand" as T <<Command>>
+participant ":FeePolicy" as FP <<Strategy>>
+participant ":TransactionBuilder" as TB <<Builder>>
+participant ":Ledger" as L <<Receiver · Originator>>
+participant ":EventStore" as ES <<Subject>>
+participant ":BalanceProjection" as P <<Observer>>
+
+C -> API : POST /transfers\n{source_id, target_id, amount}\nIdempotency-Key
+API -> E : transfer(source_id, target_id, amount,\nidempotency_key, description)
+create T
+E -> T : <<create>> TransferCommand(..., fee_policy, ...)
+E -> B : execute(cmd)
+activate B
+opt idempotency_key verilmişse
+  B -> L : transactions_for_key(key)
+  L --> B : önceki işlem id'leri
+  note right of B : Daha önce işlendiyse\nCommandResult(duplicate=True)\ndöner, işlem tekrarlanmaz.
+end
+B -> B : _run_atomically(cmd, action)
+B -> L : create_memento()
+L --> B : memento: LedgerMemento
+B -> T : execute(ledger)
+activate T
+T -> FP : calculate(amount)
+FP --> T : fee: Money
+create TB
+T -> TB : <<create>>
+T -> TB : debit(source_id, amount + fee)
+T -> TB : credit(target_id, amount)
+opt fee > 0
+  T -> TB : credit(SYS-FEES, fee)
+end
+T -> TB : build()
+TB -> TB : Transaction.~__post_init__()\nΣ DEBIT == Σ CREDIT ?
+TB --> T : tx: Transaction
+T -> L : post(tx)
+activate L
+L -> L : _validate(tx)\npara birimi + işlem sonrası pozisyon\n(balance_effect) ≥ 0 ?
+alt doğrulama başarılı
+  L -> L : _raise(TransactionPosted)\n(_apply + _pending)
+  L --> T : tx
+  deactivate L
+  T --> B : CommandResult(tx.id)
+  deactivate T
+  B -> L : pull_pending_events()
+  L --> B : [TransactionPosted]
+  B -> ES : append(events, expected_version = memento.version)
+  ES -> ES : version == expected_version ?\n_persist(StoredEvent)
+  ES -> P : handle(stored)  (_publish)
+  P -> P : _when(): kaynak ve hedef\nbakiyelerini güncelle
+  note right of P : StatementProjection ve\nTrialBalanceProjection da\naynı şekilde bilgilendirilir.
+  ES --> B : list[StoredEvent]
+  B -> B : cmd.status = EXECUTED\n_history.append(cmd)
+  B --> E : CommandResult
+  E --> API : CommandResult
+  API --> C : 200 OK {transaction_ids}
+else UnbalancedTransactionError / InsufficientFundsError /\nCurrencyMismatchError / ConcurrencyError
+  L --> B : exception
+  B -> L : restore(memento)
+  note right of L : Defter işlem öncesi tutarlı\nduruma döner; EventStore'a\nhiçbir olay yazılmaz.
+  B -> B : cmd.status = REJECTED\n(kısmen uygulandıysa ROLLED_BACK)
+  B --> E : raise
+  deactivate B
+  E --> API : raise LedgerError
+  API --> C : 402 / 409 / 422 {error, detail}
+end
+@enduml

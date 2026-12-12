@@ -1,0 +1,36 @@
+@startuml architecture_c4
+!include <C4/C4_Container>
+skinparam defaultFontName DejaVu Sans
+skinparam dpi 150
+LAYOUT_TOP_DOWN()
+title Çift Taraflı Defter Motoru – Mimari (C4 Konteyner/Bileşen Seviyesi, CQRS + Event Sourcing)
+
+Person(client, "Müşteri / İstemci", "Hesap açar, transfer yapar, bakiye sorgular")
+Person(ops, "Operasyon / Denetçi", "Geri alma, mutabakat, olay günlüğü")
+
+System_Boundary(ledger, "Double-Entry Ledger Engine (Python paketi: ledger)") {
+  Container(web, "Web Arayüzü", "HTML/CSS/JS – ledger/api/static/index.html", "Tarayıcıda çalışan ince sunum adaptörü; formlar, bakiye tablosu, mizan, olay listesi. İş kuralı içermez")
+  Container(api, "REST API", "FastAPI – ledger/api/app.py", "POST /transfers, /deposits, /undo ...\nGET /accounts/{id}/balance, /ledger/reconcile")
+  Container(engine, "LedgerEngine", "Facade – ledger/engine.py", "Yazma ve okuma alt sistemlerini tek arayüzde toplar")
+  Container(write, "Yazma Tarafı", "ledger/write", "CommandBus, Command sınıfları, CommandFactory, FeePolicy, Ledger aggregate, LedgerMemento")
+  Container(domain, "Domain", "ledger/domain", "Money, Account, LedgerEntry, Transaction, TransactionBuilder, DomainEvent")
+  ContainerDb(es, "Event Store", "ledger/infrastructure", "InMemoryEventStore / JsonFileEventStore\nappend-only, optimistic concurrency")
+  Container(read, "Okuma Tarafı", "ledger/read", "BalanceProjection, StatementProjection, TrialBalanceProjection, LedgerQueryService")
+  Container(rec, "Mutabakat", "ledger/read/reconciliation.py", "Reconciler: replay, Σ borç == Σ alacak, projeksiyon karşılaştırma")
+}
+
+Rel(client, web, "Tarayıcı (http://127.0.0.1:8000)")
+Rel(ops, web, "Tarayıcı")
+Rel(web, api, "fetch – HTTP/JSON")
+Rel(client, api, "HTTP/JSON (doğrudan)")
+Rel(api, web, "GET / ile sunar", "FileResponse")
+Rel(api, engine, "Çağırır")
+Rel(engine, write, "Komut: bus.execute(cmd)")
+Rel(engine, read, "Sorgu: queries.*")
+Rel(engine, rec, "reconcile()")
+Rel(write, domain, "Kullanır")
+Rel(write, es, "append(events, expected_version)")
+Rel(es, read, "Observer: handle(stored)")
+Rel(rec, es, "events() ile replay")
+Rel(rec, read, "BalanceProjection ile karşılaştırır")
+@enduml

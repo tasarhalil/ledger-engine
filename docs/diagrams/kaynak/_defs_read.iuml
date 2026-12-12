@@ -1,0 +1,60 @@
+package "ledger.infrastructure" {
+  abstract class EventStore <<Subject>> {
+    +version: int
+    +subscribe(subscriber: EventSubscriber, replay: bool)
+    +append(events, expected_version: int): list[StoredEvent]
+    +events(): Iterator[DomainEvent]
+    +{abstract} read_all(from_sequence: int): list[StoredEvent]
+    #_publish(stored_events)
+    #{abstract} _persist(stored)
+  }
+  interface EventSubscriber <<Protocol>> {
+    +handle(stored: StoredEvent)
+  }
+  class InMemoryEventStore
+  class JsonFileEventStore {
+    +path: Path
+  }
+}
+package "ledger.read" {
+  abstract class Projection <<Observer · Template Method>> {
+    +last_sequence: int
+    +handle(stored: StoredEvent)
+    +reset()
+    #{abstract} _when(event, stored)
+    #{abstract} _reset()
+  }
+  class BalanceProjection {
+    +balance(account_id): int
+    +accounts(): list[Account]
+    +has(account_id): bool
+  }
+  class StatementProjection {
+    +statement(account_id): list[StatementLine]
+    +transaction(transaction_id): Transaction
+  }
+  class TrialBalanceProjection {
+    +total_debits(): int
+    +total_credits(): int
+    +rows(): dict
+  }
+  class LedgerQueryService {
+    +balance(account_id): Money
+    +balance_from_events(account_id): Money
+    +statement(account_id): list[StatementLine]
+    +total_debits(): int
+    +total_credits(): int
+    +trial_balance(): dict
+  }
+  class Reconciler {
+    +reconcile(): ReconciliationReport
+  }
+  class ReconciliationReport {
+    +balanced: bool
+    +total_debits: int
+    +total_credits: int
+    +mismatched_accounts: tuple[str, ...]
+    +projections_rebuilt: bool
+    +ok: bool
+  }
+}

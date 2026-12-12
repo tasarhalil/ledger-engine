@@ -1,0 +1,26 @@
+Ledger "1" o-- "*" Account
+Ledger "1" o-- "*" Transaction
+Ledger ..> DomainEvent : <<emit>>
+Ledger ..> LedgerMemento : <<create>>
+CommandBus --> "1" Ledger : receiver
+CommandBus o-- "*" UndoableCommand : _history
+CommandBus ..> LedgerMemento : saklar
+CommandBus --> "1" EventStore
+CommandBus ..> CommandResult
+Command <|-- UndoableCommand
+Command <|-- OpenAccountCommand
+Command <|-- ReverseTransactionCommand
+UndoableCommand <|-- _PostingCommand
+UndoableCommand <|-- BatchTransferCommand
+_PostingCommand <|-- DepositCommand
+_PostingCommand <|-- WithdrawCommand
+_PostingCommand <|-- TransferCommand
+BatchTransferCommand o-- "1..*" TransferCommand
+Command --> CommandStatus
+TransferCommand --> "1" FeePolicy
+TransferCommand ..> TransactionBuilder : <<use>>
+FeePolicy <|-- NoFeePolicy
+FeePolicy <|-- FlatFeePolicy
+FeePolicy <|-- PercentageFeePolicy
+CommandFactory ..> Command : <<create>>
+CommandFactory --> FeePolicy

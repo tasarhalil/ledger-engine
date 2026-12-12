@@ -1,0 +1,12 @@
+@startuml class_write
+!include _class_style.iuml
+title Sınıf Diyagramı (1/2) – Domain ve Yazma Tarafı\nCommand · Memento · Strategy · Builder · Factory
+!include _defs_domain.iuml
+!include _defs_write.iuml
+abstract class EventStore <<Subject>>
+note "Ayrıntılar: Sınıf Diyagramı 2/2" as N1
+EventStore .. N1
+!include _rel_domain.iuml
+!include _rel_write.iuml
+note right of Transaction : ~__post_init__ invariant:\nΣ DEBIT == Σ CREDIT,\nen az 2 kayıt, tek para birimi
+@enduml

@@ -1,0 +1,23 @@
+@startuml class_read
+!include _class_style.iuml
+title Sınıf Diyagramı (2/2) – Event Sourcing, CQRS Okuma Tarafı ve Facade\nObserver · Template Method · Facade
+!include _defs_read.iuml
+!include _defs_engine.iuml
+package "ledger.domain " {
+  abstract class DomainEvent
+  class StoredEvent {
+    +sequence: int
+    +event: DomainEvent
+  }
+}
+package "ledger.write " {
+  class CommandBus <<Invoker · Caretaker>>
+  class CommandFactory <<Factory>>
+  class Ledger <<Aggregate>>
+  abstract class FeePolicy <<Strategy>>
+}
+StoredEvent --> DomainEvent
+CommandBus --> EventStore : append()
+!include _rel_read.iuml
+!include _rel_engine.iuml
+@enduml

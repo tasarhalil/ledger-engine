@@ -1,0 +1,17 @@
+package "ledger" {
+  class LedgerEngine <<Facade>> {
+    +open_account(account_id, name, currency): str
+    +deposit(account_id, amount, idempotency_key): CommandResult
+    +withdraw(account_id, amount, idempotency_key): CommandResult
+    +transfer(source_id, target_id, amount, idempotency_key, description): CommandResult
+    +batch_transfer(transfers, idempotency_key): CommandResult
+    +reverse(transaction_id, idempotency_key): CommandResult
+    +undo_last(): CommandResult
+    +execute(kind, payload): CommandResult
+    +balance(account_id): Money
+    +total_debits(): int
+    +total_credits(): int
+    +reconcile(): ReconciliationReport
+    +rebuild_projections()
+  }
+}

@@ -1,0 +1,6 @@
+!include _style.iuml
+skinparam ClassBackgroundColor #FDFEFE
+skinparam ClassBorderColor #2C3E50
+skinparam ClassAttributeIconSize 0
+skinparam PackageBackgroundColor #F8F9F9
+hide empty members

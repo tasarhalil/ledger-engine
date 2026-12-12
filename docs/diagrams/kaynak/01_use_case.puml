@@ -1,0 +1,52 @@
+@startuml use_case
+!include _style.iuml
+left to right direction
+title Çift Taraflı Defter Motoru – Kullanım Senaryosu Diyagramı
+
+actor "Müşteri /\nİstemci Uygulama" as Client
+actor "Operasyon /\nMuhasebe Uzmanı" as Ops
+actor "Denetçi" as Auditor
+Auditor -|> Ops
+
+rectangle "Double-Entry Ledger Engine" {
+  usecase "Hesap Aç\n(POST /accounts)" as UC1
+  usecase "Para Yatır / Çek\n(POST /deposits, /withdrawals)" as UC2
+  usecase "Para Transferi Yap\n(POST /transfers)" as UC3
+  usecase "Toplu Transfer Yap\n(POST /transfers/batch)" as UC4
+  usecase "Bakiye Sorgula" as UC5
+  usecase "Hesap Ekstresi Al" as UC6
+  usecase "İşlemi Ters Kaydet\n(POST /transactions/{id}/reverse)" as UC7
+  usecase "Son Komutu Geri Al\n(POST /undo)" as UC8
+  usecase "Mutabakat Yap\n(GET /ledger/reconcile)" as UC9
+  usecase "Mizanı Görüntüle\n(GET /ledger/trial-balance)" as UC10
+  usecase "Olay Günlüğünü İncele\n(GET /events)" as UC11
+  usecase "Çift Kayıt Dengesini\nDoğrula" as INC1
+  usecase "Yetersiz Bakiye\nKontrolü" as INC2
+  usecase "Idempotency\nKontrolü" as INC3
+  usecase "Telafi İşlemi\nOluştur" as INC4
+  usecase "Defteri Memento'dan\nGeri Yükle" as EXT1
+}
+
+Client --> UC1
+Client --> UC2
+Client --> UC3
+Client --> UC4
+Client --> UC5
+Client --> UC6
+Ops --> UC7
+Ops --> UC8
+Ops --> UC9
+Auditor --> UC10
+Auditor --> UC11
+
+UC2 ..> INC1 : <<include>>
+UC3 ..> INC1 : <<include>>
+UC3 ..> INC2 : <<include>>
+UC3 ..> INC3 : <<include>>
+UC4 ..> UC3 : <<include>>
+UC7 ..> INC4 : <<include>>
+UC8 ..> INC4 : <<include>>
+INC4 ..> INC1 : <<include>>
+EXT1 ..> UC3 : <<extend>>\n[hata]
+EXT1 ..> UC4 : <<extend>>\n[bir bacak başarısız]
+@enduml

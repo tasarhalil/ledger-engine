@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger Engine – Web Arayüzü</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232457c5'/%3E%3C/svg%3E">
+<!--
+  Web arayüzü: ince bir sunum adaptörü (thin adapter).
+  İş kuralı içermez; yalnızca aynı sunucudaki REST API'yi (fetch) çağırır.
+  Derleme adımı veya ek kurulum gerektirmez; FastAPI tarafından "/" adresinde sunulur.
+-->
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #1d2433; --muted: #6b7385; --line: #e2e6ee;
+    --primary: #2457c5; --primary-dark: #1b438f; --ok: #1f8a4c; --ok-bg: #e5f5ec;
+    --err: #b42318; --err-bg: #fdecea; --warn-bg: #fff6e0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+         background: var(--bg); color: var(--text); font-size: 15px; }
+  header { background: #16213a; color: #fff; padding: 14px 24px; display: flex;
+           align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  header h1 { font-size: 19px; margin: 0; font-weight: 600; }
+  header h1 small { font-weight: 400; color: #aab4cc; font-size: 13px; margin-left: 8px; }
+  header a { color: #aab4cc; font-size: 13px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 18px 24px 40px; }
+  .grid { display: grid; gap: 16px; }
+  .forms { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+  .data { grid-template-columns: 1.1fr 1fr; margin-top: 16px; }
+  @media (max-width: 900px) { .data { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center;
+             justify-content: space-between; gap: 8px; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin: 8px 0 3px; }
+  input, select { width: 100%; padding: 7px 9px; border: 1px solid #cbd2df; border-radius: 6px;
+                  font: inherit; background: #fff; }
+  input:focus, select:focus { outline: 2px solid #b9cbf3; border-color: var(--primary); }
+  .row { display: flex; gap: 8px; } .row > div { flex: 1; }
+  button { margin-top: 12px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--primary);
+           color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: var(--primary-dark); }
+  button.secondary { background: #eef1f7; color: var(--text); border: 1px solid #cbd2df; font-weight: 500; }
+  button.secondary:hover { background: #e2e7f1; }
+  button + button { margin-left: 6px; }
+  button.small { margin: 0; padding: 3px 9px; font-size: 12.5px; }
+  button.danger { background: #c4462e; } button.danger:hover { background: #9d3622; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  #message { margin-bottom: 16px; padding: 11px 14px; border-radius: 8px; display: none; font-size: 14.5px; }
+  #message.ok { display: block; background: var(--ok-bg); color: var(--ok); border: 1px solid #b6e2c7; }
+  #message.err { display: block; background: var(--err-bg); color: var(--err); border: 1px solid #f4c2bc; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.system td { color: var(--muted); }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.err { background: var(--err-bg); color: var(--err); }
+  .badge.type { background: #eef1f7; color: var(--muted); font-weight: 500; }
+  .tb { display: flex; gap: 28px; flex-wrap: wrap; align-items: center; }
+  .tb .big { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tb .lbl { font-size: 12px; color: var(--muted); }
+  .events { max-height: 520px; overflow: auto; }
+  .event { border-bottom: 1px solid var(--line); padding: 8px 2px; font-size: 13.5px; }
+  .event .head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .event .seq { color: var(--muted); font-size: 12px; margin-right: 6px; }
+  .event .time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .event .legs { margin: 4px 0 0 22px; color: #3a4357; font-size: 13px; }
+  .event .legs span.d { color: #8a4b00; } .event .legs span.c { color: #1b5e9b; }
+  .ev-AccountOpened b { color: #5b3fb5; } .ev-TransactionPosted b { color: var(--primary); }
+  .ev-TransactionReversed b { color: #c4462e; }
+  code { font-size: 12px; background: #f0f2f6; padding: 1px 5px; border-radius: 4px; }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 2px; }
+  #statement { margin-top: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Double-Entry Ledger Engine <small>Çift taraflı defter – web arayüzü</small></h1>
+  <a href="/docs" target="_blank">REST API dokümantasyonu (Swagger) ↗</a>
+</header>
+
+<main>
+  <div id="message"></div>
+
+  <!-- ===================== KOMUTLAR (yazma tarafı) ===================== -->
+  <section class="grid forms">
+    <form class="card" id="form-open">
+      <h2>Hesap aç</h2>
+      <label for="open-id">Hesap kodu</label>
+      <input id="open-id" required placeholder="örn. ali" autocomplete="off">
+      <label for="open-name">Ad Soyad (isteğe bağlı)</label>
+      <input id="open-name" placeholder="örn. Ali Yılmaz" autocomplete="off">
+      <button type="submit">Hesap aç</button>
+    </form>
+
+    <form class="card" id="form-money">
+      <h2>Para yatır / çek</h2>
+      <label for="money-account">Hesap</label>
+      <select id="money-account" class="acc-select" required></select>
+      <label for="money-amount">Tutar (TRY)</label>
+      <input id="money-amount" required inputmode="decimal" placeholder="örn. 100,00" autocomplete="off">
+      <label for="money-key">Idempotency anahtarı (isteğe bağlı)</label>
+      <input id="money-key" placeholder="örn. istek-1" autocomplete="off">
+      <button type="submit" data-action="deposit">Yatır</button>
+      <button type="submit" data-action="withdraw" class="secondary">Çek</button>
+    </form>
+
+    <form class="card" id="form-transfer">
+      <h2>Transfer</h2>
+      <div class="row">
+        <div><label for="tr-source">Gönderen</label><select id="tr-source" class="acc-select" required></select></div>
+        <div><label for="tr-target">Alıcı</label><select id="tr-target" class="acc-select" required></select></div>
+      </div>
+      <label for="tr-amount">Tutar (TRY)</label>
+      <input id="tr-amount" required inputmode="decimal" placeholder="örn. 50" autocomplete="off">
+      <label for="tr-desc">Açıklama (isteğe bağlı)</label>
+      <input id="tr-desc" placeholder="örn. kira" autocomplete="off">
+      <label for="tr-key">Idempotency anahtarı (isteğe bağlı)</label>
+      <input id="tr-key" placeholder="aynı anahtar = aynı işlem tekrar yapılmaz" autocomplete="off">
+      <button type="submit">Transfer et</button>
+    </form>
+
+    <div class="card">
+      <h2>Geri al ve kontrol</h2>
+      <p class="hint" style="margin-top:0">
+        <b>Geri al</b> son komutu silmez; onu tersine çeviren bir <i>telafi işlemi</i> (ters kayıt) yazar
+        (Command deseni + Event Sourcing).
+      </p>
+      <button type="button" id="btn-undo" class="danger">↶ Son işlemi geri al</button>
+      <p class="hint" style="margin-top:14px">
+        <b>Mutabakat</b> tüm olayları baştan oynatır, mizanı ve projeksiyon bakiyelerini kontrol eder.
+      </p>
+      <button type="button" id="btn-reconcile" class="secondary">Mutabakat yap</button>
+      <button type="button" id="btn-refresh" class="secondary">Yenile</button>
+    </div>
+  </section>
+
+  <!-- ===================== SORGULAR (okuma tarafı) ===================== -->
+  <section class="grid data">
+    <div>
+      <div class="card">
+        <h2>Mizan (trial balance) <span id="tb-badge" class="badge">…</span></h2>
+        <div class="tb">
+          <div><div class="lbl">Toplam borç</div><div class="big" id="tb-debit">–</div></div>
+          <div><div class="lbl">Toplam alacak</div><div class="big" id="tb-credit">–</div></div>
+          <div class="hint" style="max-width:300px">Çift taraflı kayıtta her işlemin borç toplamı alacak
+            toplamına eşittir; bu yüzden defter her zaman dengede olmalıdır.</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <h2>Hesaplar ve bakiyeler</h2>
+        <table>
+          <thead><tr><th>Hesap</th><th>Ad</th><th>Tür</th><th class="num">Bakiye (TRY)</th><th></th></tr></thead>
+          <tbody id="accounts-body"><tr><td colspan="5" class="empty">Yükleniyor…</td></tr></tbody>
+        </table>
+        <div id="statement"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Olay listesi (event store) <span class="hint" id="event-count"></span></h2>
+      <div class="events" id="events"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- yardımcılar
+const $ = (id) => document.getElementById(id);
+const fmt = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (v) => fmt.format(Number(v));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const TYPE_TR = { ASSET: "Varlık", LIABILITY: "Yükümlülük (müşteri)", REVENUE: "Gelir",
+                  EXPENSE: "Gider", EQUITY: "Özkaynak" };
+const SIDE_TR = { DEBIT: "Borç", CREDIT: "Alacak" };
+
+// API hata türlerinin okunur Türkçe başlıkları (ayrıntı mesajı zaten Türkçe gelir).
+const ERROR_TR = {
+  InsufficientFundsError: "Yetersiz bakiye",
+  AccountNotFoundError: "Hesap bulunamadı",
+  AccountAlreadyExistsError: "Bu hesap kodu zaten kullanılıyor",
+  TransactionNotFoundError: "İşlem bulunamadı",
+  AlreadyReversedError: "Bu işlem zaten geri alınmış",
+  InvalidAmountError: "Geçersiz tutar",
+  CurrencyMismatchError: "Para birimi uyuşmuyor",
+  UnbalancedTransactionError: "Dengesiz işlem (borç ≠ alacak)",
+  CommandNotUndoableError: "Geri alınacak işlem yok",
+  ConcurrencyError: "Eşzamanlı yazma çakışması, lütfen tekrar deneyin",
+  UnknownCommandError: "Bilinmeyen komut",
+  LedgerError: "İşlem reddedildi",
+};
+const FIELD_TR = { account_id: "Hesap", amount: "Tutar", source_id: "Gönderen", target_id: "Alıcı",
+                   name: "Ad", description: "Açıklama" };
+
+function showMessage(text, ok) {
+  const box = $("message");
+  box.className = ok ? "ok" : "err";
+  box.innerHTML = text;
+  box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// FastAPI/Pydantic doğrulama hatalarını (422, detail = liste) Türkçeleştirir.
+function validationText(detail) {
+  return detail.map((d) => {
+    const field = FIELD_TR[d.loc?.[d.loc.length - 1]] || d.loc?.[d.loc.length - 1] || "Alan";
+    if (d.type === "greater_than") return `${field} sıfırdan büyük olmalıdır`;
+    if (d.type === "missing") return `${field} zorunludur`;
+    if (String(d.type).startsWith("decimal")) return `${field} geçerli bir sayı olmalıdır`;
+    return `${field}: ${d.msg}`;
+  }).join("; ");
+}
+
+// Tüm API çağrıları buradan geçer. Hata olursa okunur Türkçe bir Error fırlatır.
+async function api(method, path, body, idempotencyKey) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+  let res;
+  try {
+    res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    throw new Error("Sunucuya ulaşılamadı. <code>uvicorn</code> çalışıyor mu?");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* gövde yok */ }
+  if (!res.ok) {
+    if (data && data.error) {
+      const title = ERROR_TR[data.error] || "İşlem reddedildi";
+      throw new Error(`<b>${esc(title)}</b> – ${esc(data.detail)}`);
+    }
+    if (data && Array.isArray(data.detail)) throw new Error(`<b>Geçersiz giriş</b> – ${esc(validationText(data.detail))}`);
+    throw new Error(`Beklenmeyen hata (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+// "1.250,50" / "100,5" / "100.5" gibi girişleri API'nin beklediği "1250.50" biçimine çevirir.
+function parseAmount(raw) {
+  let s = String(raw).trim().replace(/\s/g, "");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  return s;
+}
+
+const shortId = (id) => (id ? String(id).slice(0, 8) : "");
+
+// ---------------------------------------------------------------- okuma tarafı
+let accountsCache = [];
+
+async function loadAccounts() {
+  accountsCache = await api("GET", "/accounts");
+  const body = $("accounts-body");
+  if (!accountsCache.length) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">Henüz hesap yok.</td></tr>';
+  } else {
+    body.innerHTML = accountsCache.map((a) => {
+      const system = a.account_id.startsWith("SYS-");
+      return `<tr class="${system ? "system" : ""}">
+        <td><b>${esc(a.account_id)}</b></td><td>${esc(a.name)}</td>
+        <td><span class="badge type">${esc(TYPE_TR[a.type] || a.type)}</span></td>
+        <td class="num">${money(a.balance)}</td>
+        <td><button class="secondary small" data-statement="${esc(a.account_id)}">Ekstre</button></td></tr>`;
+    }).join("");
+  }
+  // Açılır listeler: yalnızca müşteri hesapları (sistem hesapları motor tarafından yönetilir).
+  const customers = accountsCache.filter((a) => !a.account_id.startsWith("SYS-"));
+  document.querySelectorAll(".acc-select").forEach((sel, i) => {
+    const prev = sel.value;
+    sel.innerHTML = customers.length
+      ? customers.map((a) => `<option value="${esc(a.account_id)}">${esc(a.account_id)}${
+          a.name && a.name !== a.account_id ? " – " + esc(a.name) : ""}</option>`).join("")
+      : '<option value="">(önce hesap açın)</option>';
+    if (customers.some((a) => a.account_id === prev)) sel.value = prev;
+    else if (sel.id === "tr-target" && customers.length > 1) sel.value = customers[1].account_id;
+  });
+}
+
+async function loadTrialBalance() {
+  const tb = await api("GET", "/ledger/trial-balance");
+  $("tb-debit").textContent = money(tb.total_debits);
+  $("tb-credit").textContent = money(tb.total_credits);
+  const badge = $("tb-badge");
+  badge.className = "badge " + (tb.balanced ? "ok" : "err");
+  badge.textContent = tb.balanced ? "✔ Dengede (borç = alacak)" : "✘ Dengede değil";
+}
+
+function legsHtml(tx) {
+  return tx.entries.map((e) => {
+    const cls = e.side === "DEBIT" ? "d" : "c";
+    return `<span class="${cls}">${SIDE_TR[e.side]}</span> ${esc(e.account_id)} ${money(e.amount / 100)}`;
+  }).join(" &nbsp;·&nbsp; ");
+}
+
+async function loadEvents() {
+  const events = await api("GET", "/events");
+  $("event-count").textContent = `${events.length} olay`;
+  const reversed = new Set(events.filter((e) => e.transaction?.reverses).map((e) => e.transaction.reverses));
+  $("events").innerHTML = events.slice().reverse().map((e) => {
+    const time = new Date(e.occurred_at).toLocaleString("tr-TR");
+    let title = "", extra = "";
+    if (e.type === "AccountOpened") {
+      title = `<b>Hesap açıldı</b>: ${esc(e.account.id)} <span class="hint">(${esc(TYPE_TR[e.account.type] || e.account.type)})</span>`;
+    } else {
+      const tx = e.transaction;
+      const label = e.type === "TransactionReversed" ? "Ters kayıt (geri alma)" : "İşlem kaydedildi";
+      title = `<b>${label}</b>: ${esc(tx.description)} <code title="${esc(tx.id)}">${shortId(tx.id)}</code>`;
+      if (tx.idempotency_key) title += ` <span class="hint">anahtar: ${esc(tx.idempotency_key)}</span>`;
+      extra = `<div class="legs">${legsHtml(tx)}`;
+      if (e.type === "TransactionPosted" && !tx.reverses && !reversed.has(tx.id)) {
+        extra += ` <button class="secondary small" data-reverse="${esc(tx.id)}" style="margin-left:6px">Bu işlemi geri al</button>`;
+      } else if (reversed.has(tx.id)) {
+        extra += ` <span class="badge type" style="margin-left:6px">geri alındı</span>`;
+      }
+      extra += "</div>";
+    }
+    return `<div class="event ev-${esc(e.type)}"><div class="head"><div><span class="seq">#${e.sequence}</span>${title}</div>
+            <span class="time">${esc(time)}</span></div>${extra}</div>`;
+  }).join("") || '<div class="empty">Henüz olay yok.</div>';
+}
+
+async function showStatement(accountId) {
+  const lines = await api("GET", `/accounts/${encodeURIComponent(accountId)}/statement`);
+  $("statement").innerHTML = `<h2 style="margin-top:8px">Ekstre: ${esc(accountId)}
+      <button class="secondary small" id="close-statement">Kapat</button></h2>` +
+    (lines.length ? `<table><thead><tr><th>#</th><th>Açıklama</th><th>Taraf</th>
+      <th class="num">Tutar</th><th class="num">Bakiye</th></tr></thead><tbody>` +
+      lines.map((l) => `<tr><td>${l.sequence}</td><td>${esc(l.description)}</td><td>${SIDE_TR[l.side] || l.side}</td>
+        <td class="num">${money(l.amount)}</td><td class="num">${money(l.running_balance)}</td></tr>`).join("") +
+      "</tbody></table>" : '<div class="empty">Bu hesapta hareket yok.</div>');
+  $("close-statement").onclick = () => { $("statement").innerHTML = ""; };
+}
+
+async function refresh() {
+  try {
+    await Promise.all([loadAccounts(), loadTrialBalance(), loadEvents()]);
+  } catch (e) {
+    showMessage(e.message, false);
+  }
+}
+
+// Bir komutu çalıştırır, sonucu gösterir ve okuma modellerini yeniler.
+async function run(action, successText, after) {
+  try {
+    const result = await action();
+    let text = successText;
+    if (result && result.duplicate) {
+      text = "Bu idempotency anahtarı daha önce kullanılmış: işlem <b>tekrar yapılmadı</b>, önceki sonuç döndürüldü.";
+    } else if (result && result.transaction_ids?.length) {
+      text += ` <code>${result.transaction_ids.map(shortId).join(", ")}</code>`;
+    }
+    showMessage("✔ " + text, true);
+    if (after) after();
+  } catch (e) {
+    showMessage(e.message, false);
+  }
+  await refresh();
+}
+
+// ---------------------------------------------------------------- yazma tarafı (formlar)
+$("form-open").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const id = $("open-id").value.trim(), name = $("open-name").value.trim();
+  run(() => api("POST", "/accounts", { account_id: id, name }), `Hesap açıldı: <b>${esc(id)}</b>`,
+      () => { $("open-id").value = ""; $("open-name").value = ""; });
+});
+
+$("form-money").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const action = ev.submitter?.dataset.action || "deposit";
+  const acc = $("money-account").value, amount = parseAmount($("money-amount").value);
+  const key = $("money-key").value.trim() || null;
+  const path = action === "deposit" ? "/deposits" : "/withdrawals";
+  const text = action === "deposit"
+    ? `${esc(acc)} hesabına ${money(amount)} TRY yatırıldı.`
+    : `${esc(acc)} hesabından ${money(amount)} TRY çekildi.`;
+  run(() => api("POST", path, { account_id: acc, amount }, key), text,
+      () => { $("money-amount").value = ""; $("money-key").value = ""; });
+});
+
+$("form-transfer").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const src = $("tr-source").value, dst = $("tr-target").value, amount = parseAmount($("tr-amount").value);
+  const key = $("tr-key").value.trim() || null;
+  run(() => api("POST", "/transfers", { source_id: src, target_id: dst, amount,
+                                        description: $("tr-desc").value.trim() }, key),
+      `Transfer tamamlandı: ${esc(src)} → ${esc(dst)}, ${money(amount)} TRY.`,
+      () => { $("tr-amount").value = ""; $("tr-desc").value = ""; $("tr-key").value = ""; });
+});
+
+$("btn-undo").addEventListener("click", () =>
+  run(() => api("POST", "/undo"), "Son işlem geri alındı (telafi işlemi yazıldı)."));
+
+$("btn-refresh").addEventListener("click", () => { $("message").className = ""; refresh(); });
+
+$("btn-reconcile").addEventListener("click", async () => {
+  try {
+    const r = await api("GET", "/ledger/reconcile");
+    if (r.ok) {
+      showMessage(`✔ <b>Mutabakat başarılı</b>: olaylar baştan oynatıldı, toplam borç ${money(r.total_debits)} =
+        toplam alacak ${money(r.total_credits)}, tüm projeksiyon bakiyeleri olaylarla aynı.`, true);
+    } else {
+      showMessage(`<b>Mutabakat farkı bulundu</b>: dengede=${r.balanced ? "evet" : "hayır"}, farklı hesaplar:
+        ${esc(r.mismatched_accounts.join(", ") || "yok")}. Projeksiyonlar yeniden kuruldu: ${r.projections_rebuilt ? "evet" : "hayır"}.`, false);
+    }
+  } catch (e) { showMessage(e.message, false); }
+  refresh();
+});
+
+document.addEventListener("click", (ev) => {
+  const st = ev.target.closest("[data-statement]");
+  if (st) { showStatement(st.dataset.statement).catch((e) => showMessage(e.message, false)); return; }
+  const rv = ev.target.closest("[data-reverse]");
+  if (rv) run(() => api("POST", `/transactions/${encodeURIComponent(rv.dataset.reverse)}/reverse`),
+              "İşlem geri alındı (ters kayıt yazıldı).");
+});
+
+refresh();
+</script>
+</body>
+</html>

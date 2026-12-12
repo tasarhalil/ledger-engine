@@ -1,0 +1,12 @@
+@startuml class_full
+!include _class_style.iuml
+title Çift Taraflı Defter Motoru – Tam Sınıf Diyagramı
+!include _defs_engine.iuml
+!include _defs_domain.iuml
+!include _defs_write.iuml
+!include _defs_read.iuml
+!include _rel_domain.iuml
+!include _rel_write.iuml
+!include _rel_read.iuml
+!include _rel_engine.iuml
+@enduml

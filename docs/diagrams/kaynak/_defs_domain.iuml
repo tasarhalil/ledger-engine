@@ -1,0 +1,72 @@
+package "ledger.domain" {
+  class Money <<value object>> {
+    +amount: int
+    +currency: str = "TRY"
+    +{static} of(value, currency): Money
+    +{static} zero(currency): Money
+    +__add__(other: Money): Money
+    +__sub__(other: Money): Money
+    +is_positive(): bool
+  }
+  enum EntrySide {
+    DEBIT
+    CREDIT
+    +opposite(): EntrySide
+  }
+  enum AccountType {
+    ASSET
+    LIABILITY
+    EQUITY
+    REVENUE
+    EXPENSE
+    +normal_side: EntrySide
+  }
+  class LedgerEntry <<value object>> {
+    +account_id: str
+    +side: EntrySide
+    +amount: Money
+    +reversed(): LedgerEntry
+  }
+  class Account {
+    +id: str
+    +name: str
+    +type: AccountType
+    +currency: str
+    +allow_negative: bool
+    +balance_effect(entry: LedgerEntry): int
+  }
+  class Transaction {
+    +id: str
+    +entries: tuple[LedgerEntry, ...]
+    +description: str
+    +idempotency_key: str | None
+    +reverses: str | None
+    +total(side: EntrySide): int
+    +reversal(idempotency_key): Transaction
+  }
+  class TransactionBuilder <<Builder>> {
+    +description: str
+    +idempotency_key: str | None
+    +debit(account_id, amount: Money): TransactionBuilder
+    +credit(account_id, amount: Money): TransactionBuilder
+    +build(): Transaction
+  }
+  abstract class DomainEvent {
+    +event_id: str
+    +occurred_at: datetime
+  }
+  class AccountOpened {
+    +account: Account
+  }
+  class TransactionPosted {
+    +transaction: Transaction
+  }
+  class TransactionReversed {
+    +transaction: Transaction
+    +original_transaction_id: str
+  }
+  class StoredEvent {
+    +sequence: int
+    +event: DomainEvent
+  }
+}

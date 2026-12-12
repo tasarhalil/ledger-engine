@@ -1,0 +1,25 @@
+@startuml state_command
+!include _style.iuml
+title Komut Yaşam Döngüsü – Durum Diyagramı (CommandStatus)
+
+[*] --> PENDING : Command oluşturulur
+PENDING --> EXECUTED : CommandBus.execute()\n[doğrulama ve append başarılı]\n/ _history.append(cmd)
+PENDING --> REJECTED : execute() hata fırlattı\n[ledger.version değişmedi]\n/ restore(memento)
+PENDING --> ROLLED_BACK : execute() hata fırlattı\n[kısmen uygulandı, örn. BatchTransfer]\n/ restore(memento)
+EXECUTED --> UNDONE : CommandBus.undo_last()\n[UndoableCommand]\n/ telafi işlemi (TransactionReversed)
+REJECTED --> [*]
+ROLLED_BACK --> [*]
+UNDONE --> [*]
+EXECUTED --> [*]
+
+state PENDING : Henüz çalıştırılmadı
+state EXECUTED : Olaylar EventStore'a yazıldı
+state REJECTED : Defterde hiçbir değişiklik yok
+state ROLLED_BACK : Memento ile önceki\ntutarlı duruma dönüldü
+state UNDONE : Orijinal kayıt korunur,\nters kayıt eklenir
+
+note bottom of EXECUTED
+  OpenAccountCommand ve ReverseTransactionCommand
+  UndoableCommand olmadığından UNDONE'a geçemez.
+end note
+@enduml

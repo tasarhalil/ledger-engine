@@ -1,0 +1,12 @@
+LedgerEntry --> "1" EntrySide
+LedgerEntry *-- "1" Money
+Account --> "1" AccountType
+Transaction "1" *-- "2..*" LedgerEntry
+TransactionBuilder ..> Transaction : <<create>>
+DomainEvent <|-- AccountOpened
+DomainEvent <|-- TransactionPosted
+DomainEvent <|-- TransactionReversed
+AccountOpened --> Account
+TransactionPosted --> Transaction
+TransactionReversed --> Transaction
+StoredEvent --> "1" DomainEvent
